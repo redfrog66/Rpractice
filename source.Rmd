@@ -1,0 +1,238 @@
+---
+title: "rhazipenzugy"
+output:
+  html_document: default
+  pdf_document: default
+date: "2025-05-18"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Pénzügyi Modellek - Házi feladat
+# 1.) Töltsd le és elemezd egy szabadon választott részvény múltbeli árfolyamait!
+```{r}
+# Beállítások és csomagok betöltése
+library(quantmod)
+library(ggplot2)  
+```
+
+```{bash}
+# install.packages("quantmod")
+```
+
+```{r}
+# Estée Lauder árfolyam lekérése
+getSymbols("EL", src = "yahoo", from = "2020-01-01")
+
+# Első pár sor megtekintése
+head(EL)
+
+```
+
+```{r}
+chartSeries(EL, name = "Estée Lauder részvény árfolyam", theme = chartTheme("white"))
+```
+
+```{r}
+# Hozam kiszámítása
+el_hozam <- dailyReturn(EL)
+
+# Hozam diagram
+plot(el_hozam, main = "Estée Lauder napi hozamai", col = "darkblue")
+
+```
+```{r}
+# 50 napos és 200 napos mozgóátlag
+chartSeries(EL, theme = chartTheme("white"), TA = "addSMA(50);addSMA(200)", 
+            name = "Estée Lauder árfolyam + mozgóátlagok")
+```
+```{r}
+hist(el_hozam, breaks = 50, col = "plum", main = "Napi hozamok eloszlása", xlab = "Napi hozam")
+```
+Az eloszlás közel szimmetrikus, és nagy része a 0 körül koncentrálódik, ami azt jelzi, hogy a részvény hozamai általában kismértékűek, és ritkán fordul elő nagyon pozitív vagy negatív mozgás.
+
+# 2.) Becsüld meg egy szabadon választott részvény bétáját, és vizsgáld meg a béta stabilitását!
+```{r}
+# S&P 500 index (benchmark)
+getSymbols("^GSPC", src = "yahoo", from = "2020-01-01")
+
+# Napi hozamok
+el_hozam <- dailyReturn(EL)
+sp500_hozam <- dailyReturn(GSPC)
+
+# Összefűzés egy táblába
+hozamok <- na.omit(merge(el_hozam, sp500_hozam))
+colnames(hozamok) <- c("EL", "SP500")
+
+head(hozamok)
+```
+
+```{r}
+# Lineáris modell: EL ~ SP500
+model <- lm(EL ~ SP500, data = hozamok)
+summary(model)
+```
+Az EL részvény kb. 1.11-szer olyan érzékenyen reagál az S&P 500 index mozgására. A pozitív béta egyértelműen azt mutatja, hogy a részvény a piaccal azonos irányban mozog.
+```{r}
+df <- na.omit(data.frame(EL = hozamok$EL, SP500 = hozamok$SP500))
+
+# Scatter plot
+plot(df$SP500, df$EL,
+     main = "Estée Lauder vs. S&P 500 napi hozamok",
+     xlab = "S&P 500 napi hozam", ylab = "Estée Lauder napi hozam",
+     pch = 19, col = rgb(0.5, 0.2, 0.7, 0.4))
+
+fit <- lm(EL ~ SP500, data = df)
+abline(fit, col = "red", lwd = 2)
+
+```
+Béta stabilitásának vizsgálata
+```{r}
+# Időszakokra bontás
+hozamok_early <- hozamok["2020/2022"]
+hozamok_late <- hozamok["2023/2025"]
+
+# Lineáris regressziók
+model_early <- lm(EL ~ SP500, data = hozamok_early)
+model_late <- lm(EL ~ SP500, data = hozamok_late)
+
+summary(model_early)
+summary(model_late)
+```
+
+A 2020–2022 közötti időszakban a becsült béta értéke 1.0811380, míg 2023–2025 között 1.215818 volt. Ez azt mutatja, hogy a részvény piaci érzékenysége az idő múlásával megváltozott: például erősebben vagy gyengébben reagált a piac mozgására. Ez alapján a béta nem teljesen stabil.
+
+```{r}
+par(mfrow = c(2,1))
+
+# Első időszak (2020–2022)
+df_early <- na.omit(data.frame(hozamok_early))
+fit_early <- lm(EL ~ SP500, data = df_early)
+
+plot(df_early$SP500, df_early$EL,
+     main = "2020–2022: Estée Lauder vs. S&P 500",
+     xlab = "S&P 500 napi hozam", ylab = "Estée Lauder napi hozam",
+     pch = 19, col = rgb(0.2, 0.5, 0.7, 0.5))
+abline(fit_early, col = "red", lwd = 2)
+
+# Második időszak (2023–2025)
+df_late <- na.omit(data.frame(hozamok_late))
+fit_late <- lm(EL ~ SP500, data = df_late)
+
+plot(df_late$SP500, df_late$EL,
+     main = "2023–2025: Estée Lauder vs. S&P 500",
+     xlab = "S&P 500 napi hozam", ylab = "Estée Lauder napi hozam",
+     pch = 19, col = rgb(0.8, 0.2, 0.5, 0.5))
+abline(fit_late, col = "darkred", lwd = 2)
+
+```
+
+ A részvény piaci érzékenysége időben változik, tehát a béta nem teljesen stabil.
+ 
+ # 3.) Válassz egy portfólióelmélethez kapcsolódó feladatot a Brealey-Myers könyvből (olyan is lehet, amit megoldottunk), módosíts egy paramétert és vizualizáld a változásokat!
+ 
+ Feladat:
+Tegyük fel, hogy a kincstárjegy hozama 6%, a piaci kockázati prémium 8.5%. A kincstárjegy hozamának szórása 0, a piaci index hozamának szórása 20%. Használja a portfólió kockázatát megadó képletet, és számolja ki a különböző arányban kincstárjegyet és piaci indexet tartalmazó portfóliók szórását! (Vegyük észre, hogy a két hozam kovarianciája 0, ha az egyik szórás 0!) Ábrázolja a várható hozamokat és a szórásokat!
+
+```{r}
+# Paraméterek
+Rf <- 0.06     # kockázatmentes hozam
+Rm <- 0.145    # piaci hozam
+sigma_m <- 0.20
+
+# Súlyok: 0%–150% piaci index (levonás és tőkeáttétel is)
+w <- seq(-0.5, 1.5, by = 0.05)
+
+# Várható hozam és szórás számítás
+expected_return <- (1 - w) * Rf + w * Rm
+portfolio_sd <- abs(w * sigma_m)  # csak piaci szórás számít
+
+# Ábra: szórás vs hozam
+plot(portfolio_sd, expected_return, type = "l", lwd = 2,
+     col = "darkblue", xlab = "Portfólió szórása", ylab = "Várható hozam",
+     main = "Portfólió várható hozama vs. szórása")
+```
+
+- Csökkentjük a piaci kockázati prémiumot 8.5%-ról 5%-ra
+```{r}
+# Új piaci prémium
+Rf_mod <- 0.06
+Rm_mod <- Rf_mod + 0.05   # csak 5% prémium → új piaci hozam = 11%
+sigma_m_mod <- 0.20       # szórás marad
+
+# Azonos súlyokkal számolunk
+w <- seq(-0.5, 1.5, by = 0.05)
+
+# Új várható hozam és szórás
+expected_return_mod <- (1 - w) * Rf_mod + w * Rm_mod
+portfolio_sd_mod <- abs(w * sigma_m_mod)
+
+# Összehasonlító ábra
+plot(portfolio_sd, expected_return, type = "l", lwd = 2, col = "darkblue",
+     xlab = "Portfólió szórása", ylab = "Várható hozam",
+     main = "Portfólió hozam–kockázat profil (eredeti vs. módosított)")
+lines(portfolio_sd_mod, expected_return_mod, lwd = 2, col = "tomato")
+
+legend("topleft", legend = c("Eredeti (8.5% prémium)", "Módosított (5% prémium)"),
+       col = c("darkblue", "tomato"), lwd = 2)
+
+```
+
+A piros görbe minden pontja alacsonyabb hozamot mutat ugyanannyi kockázat mellett. Ez azt jelenti, hogy ha a befektetők kevésbé optimisták, akkor még ugyanannyi kockázat vállalása mellett is kevesebbet lehet nyerni. A kockázat (szórás) nem változott, csak a hozam csökkent.
+
+- Kockázatmentes hozamot csökkentjük 6%-ról 3%-ra
+```{r}
+# Paraméterek
+Rf_low <- 0.03         # csökkentett kockázatmentes hozam
+Rm <- 0.145            # piaci hozam változatlan (eredeti)
+sigma_m <- 0.20
+w <- seq(-0.5, 1.5, by = 0.05)
+
+# Hozam és szórás újrafuttatása
+expected_return_lowRf <- (1 - w) * Rf_low + w * Rm
+portfolio_sd_lowRf <- abs(w * sigma_m)
+
+# Ábra: összehasonlítás az eredetivel
+plot(portfolio_sd, expected_return, type = "l", lwd = 2, col = "darkblue",
+     xlab = "Portfólió szórása", ylab = "Várható hozam",
+     main = "Hatása a kockázatmentes hozam csökkentésének")
+lines(portfolio_sd_lowRf, expected_return_lowRf, lwd = 2, col = "orange")
+
+legend("topleft", legend = c("Eredeti (Rf = 6%)", "Módosított (Rf = 3%)"),
+       col = c("darkblue", "orange"), lwd = 2)
+```
+
+Ha a kamatok csökkennek, akkor a „biztonságos” hozam is csökken, és a teljes portfólió is kevésbé tud hozamot termelni ugyanakkora kockázat mellett.
+
+```{r}
+# Paraméterek
+Rf <- 0.06         # kockázatmentes hozam
+Rm <- 0.145        # piaci hozam
+premium <- Rm - Rf
+
+# Béta-tengely értékek
+beta <- seq(-0.5, 2, by = 0.1)
+
+# CAPM egyenes: elméleti hozamok
+expected_return_capm <- Rf + beta * premium
+
+# Alap plot
+plot(beta, expected_return_capm, type = "l", col = "darkgreen", lwd = 2,
+     xlab = "Béta", ylab = "Várható hozam", main = "Security Market Line (CAPM)",
+     ylim = c(0, 0.25))
+
+# Példa részvények (tetszőleges adatokkal)
+részvények <- data.frame(
+  név = c("A", "B", "C", "D"),
+  béta = c(0.6, 1.0, 1.3, 1.7),
+  hozam = c(0.11, 0.145, 0.19, 0.21)
+)
+
+# Részvények kirajzolása
+points(részvények$béta, részvények$hozam, pch = 19, col = "blue")
+text(részvények$béta, részvények$hozam, labels = részvények$név,
+     pos = 4, col = "blue")
+```
+Ha egy részvény a vonal felett van, akkor több hozamot nyújt, mint amit a modell elvár – azaz alulértékelt lehet (pl. részvény C). Ha alatta van, akkor felülértékelt (pl. részvény A). Ez a diagram segít megítélni, mely részvények lehetnek vonzóak a kockázat-hozam szempontjából.
